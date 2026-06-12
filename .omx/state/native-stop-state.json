@@ -1,0 +1,14 @@
+{
+  "sessions": {
+    "019eb621-7ebd-7691-9b9b-d8afff1d493c": {
+      "ordinary_no_progress_guard": {
+        "fingerprint": "ordinary|已修复并验证完成。 问题根因不是单纯 `cid` 找错，而是 b 站 `x/player/v2` 在登录态下会按 query 参数顺序/缓存状态返回别的视频字幕 url。现在做了两层防护： - [content.js](f:/wkfiles2/personal/future-05/bilibili_summary/bilibili-subtitle-reader/content.js:282)：尝试多种 `x/player/v2` 参数顺序，并过滤字幕 url。 - [content.js](f:/wkfiles2/personal/future-05/bilibili_summary/bilibili-subtitle-reader/content.js:384)：所有 b 站字幕 cdn url 必须包含当前视频 `aid+cid` 指纹，否则丢弃，避免显示别的视频字幕。 - [content.js](f:/wkfiles2/personal/future-05/bilibili_summary/bilibili-subtitle-reader/content.js:335)：加了 stale load 防线，页面切换/刷新时旧异步结果不会落到新页面。 - [page-bridge.js](f:/wkfiles2/personal/future-05/bilibili_summary/bilibili-subtitle-reader/page-bridge.js:22)：继续保留 url 优先的运行时信息校验，旧 player 状态不会覆盖当前 bv。 - 新增/更新测试：[tests/cid-selection.test.js](f:/wkfiles2/personal/future-05/bilibili_summary/bilibili-subtitle-reader/tests/cid-selection.test.js:104)、[tests/browser-repeat-check.py](f:/wkfiles2/personal/future-05/bilibili_summary/bilibili-subtitle-reader/tests/browser-repeat-check.py:20)。 验证结果： - `node --check content.js` - `node --check page-bridge.js` - `node --check background.js` - `node tests\\cid-selection.test.js` - `python -m py_compile tests\\browser-repeat-check.py` - 浏览器模拟验证：两个指定视频各重复 10 次，20/20 全部 `cid=true text=true` 实测开头： - 第一个视频 10/10：`这期视频实测一下...` - 第二个视频 10/10：`anthropic在今天终于发布了...` goal 已标记完成；本次 goal 记录用量 `212239` tokens，耗时约 4 小时 49 分钟。",
+        "first_seen_at": "2026-06-11T14:51:28.958Z",
+        "last_seen_at": "2026-06-11T14:51:28.958Z",
+        "repeat_count": 1,
+        "last_turn_id": "5aa57045-7e2b-452a-978c-6b711a8dc82b",
+        "last_thread_id": null
+      }
+    }
+  }
+}
