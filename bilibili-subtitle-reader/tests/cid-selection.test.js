@@ -21,7 +21,7 @@ vm.runInNewContext(fs.readFileSync(path.join(root, "content.js"), "utf8"), sandb
   filename: "content.js"
 });
 
-const { buildCidInfo, isSubtitleUrlForCurrentVideo, normalizeSubtitleList } = testHook.helpers;
+const { buildCidInfo, isSubtitleUrlForCurrentVideo, isTransientRuntimeError, normalizeSubtitleList } = testHook.helpers;
 
 const first = {
   bvid: "BV1F7EQ6tE7i",
@@ -91,6 +91,18 @@ function viewInfo(video) {
 
   assert.equal(info.cid, second.cid);
   assert.equal(info.source, "view+runtime");
+}
+
+{
+  assert.equal(isTransientRuntimeError(new Error("Could not establish connection. Receiving end does not exist.")), true);
+  assert.equal(
+    isTransientRuntimeError(
+      new Error("A listener indicated an asynchronous response by returning true, but the message channel closed before a response was received.")
+    ),
+    true
+  );
+  assert.equal(isTransientRuntimeError(new Error("Extension request timed out")), true);
+  assert.equal(isTransientRuntimeError(new Error("HTTP 404")), false);
 }
 
 {

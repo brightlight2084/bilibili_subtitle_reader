@@ -73,6 +73,7 @@ async def main():
                 str(profile),
                 executable_path=str(CHROME) if CHROME.exists() else None,
                 headless=False,
+                ignore_default_args=["--disable-extensions"],
                 args=launch_args,
             )
             await context.route(

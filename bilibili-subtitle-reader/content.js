@@ -1,6 +1,10 @@
 (() => {
   const ROOT_ID = "bsr-root";
-  const LOAD_DELAYS = [0, 800, 1800, 3200];
+  const LOAD_DELAYS = [0, 800, 1800, 3200, 5600];
+  const REQUEST_ATTEMPTS = 3;
+  const REQUEST_RETRY_DELAY_MS = 350;
+  const REQUEST_TIMEOUT_MS = 18000;
+  const KEEPALIVE_INTERVAL_MS = 20000;
   const STATE = {
     subtitles: [],
     selectedIndex: 0,
@@ -23,6 +27,7 @@
       buildCidInfo,
       createStaleLoadError,
       isStaleLoadError,
+      isTransientRuntimeError,
       isRuntimeForPage,
       isSubtitleUrlForCurrentVideo,
       makeVideoKey,
@@ -40,6 +45,7 @@
     window.__bilibiliSubtitleReaderLoaded = true;
 
     createPanel();
+    startRuntimeKeepAlive();
     listenForRuntimeInfo();
     injectPageBridge();
     loadForCurrentPage();
@@ -793,20 +799,111 @@
     window.addEventListener("popstate", notify);
   }
 
-  function requestJson(url) {
+  function startRuntimeKeepAlive() {
+    let port = null;
+    let timer = null;
+    let reconnectTimer = null;
+
+    const scheduleReconnect = () => {
+      if (reconnectTimer) return;
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        connect();
+      }, 1000);
+    };
+
+    const disconnect = () => {
+      if (timer) clearInterval(timer);
+      timer = null;
+      port = null;
+      scheduleReconnect();
+    };
+
+    const ping = () => {
+      try {
+        port?.postMessage({ type: "ping", at: Date.now() });
+      } catch (_error) {
+        disconnect();
+      }
+    };
+
+    const connect = () => {
+      if (port || typeof chrome === "undefined" || !chrome.runtime?.connect) return;
+
+      try {
+        port = chrome.runtime.connect({ name: "bsr-keepalive" });
+        port.onDisconnect.addListener(disconnect);
+        timer = setInterval(ping, KEEPALIVE_INTERVAL_MS);
+        ping();
+      } catch (_error) {
+        disconnect();
+      }
+    };
+
+    connect();
+  }
+
+  async function requestJson(url) {
+    let lastError = null;
+
+    for (let attempt = 1; attempt <= REQUEST_ATTEMPTS; attempt += 1) {
+      try {
+        return await sendFetchJsonMessage(url);
+      } catch (error) {
+        lastError = error;
+        if (!isTransientRuntimeError(error) || attempt === REQUEST_ATTEMPTS) break;
+        await sleep(REQUEST_RETRY_DELAY_MS * attempt);
+      }
+    }
+
+    throw lastError || new Error("Request failed");
+  }
+
+  function sendFetchJsonMessage(url) {
     return new Promise((resolve, reject) => {
-      chrome.runtime.sendMessage({ type: "fetchJson", url }, (response) => {
-        if (chrome.runtime.lastError) {
-          reject(new Error(chrome.runtime.lastError.message));
-          return;
-        }
-        if (!response?.ok) {
-          reject(new Error(response?.error || "Request failed"));
-          return;
-        }
-        resolve(response.data);
-      });
+      let settled = false;
+      const timeout = setTimeout(() => {
+        finish(reject, new Error("Extension request timed out"));
+      }, REQUEST_TIMEOUT_MS);
+
+      const finish = (callback, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        callback(value);
+      };
+
+      try {
+        chrome.runtime.sendMessage({ type: "fetchJson", url }, (response) => {
+          if (chrome.runtime.lastError) {
+            finish(reject, new Error(chrome.runtime.lastError.message));
+            return;
+          }
+          if (!response?.ok) {
+            finish(reject, new Error(response?.error || "Request failed"));
+            return;
+          }
+          finish(resolve, response.data);
+        });
+      } catch (error) {
+        finish(reject, error);
+      }
     });
+  }
+
+  function isTransientRuntimeError(error) {
+    const message = String(error?.message || error || "").toLowerCase();
+    return (
+      message.includes("receiving end does not exist") ||
+      message.includes("could not establish connection") ||
+      message.includes("message port closed") ||
+      message.includes("message channel closed") ||
+      message.includes("asynchronous response") ||
+      message.includes("extension context invalidated") ||
+      message.includes("extension request timed out") ||
+      message.includes("extension fetch timed out") ||
+      message.includes("aborterror")
+    );
   }
 
   function formatTime(seconds) {
